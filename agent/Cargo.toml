@@ -1,0 +1,20 @@
+[package]
+name = "sysboy-agent"
+version = "1.4.0"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+interprocess = "2.4"
+serde_json = "1.0"
+serialport = { version = "4.10", default-features = false }
+sysinfo = { version = "0.40", default-features = false, features = ["system", "disk", "network", "component"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", default-features = false, features = ["std", "Foundation", "Media_Control", "Win32_Storage_FileSystem", "Win32_System_SystemInformation", "Win32_System_WinRT", "Win32_UI_Input_KeyboardAndMouse"] }
+
+[profile.release]
+lto = "thin"
+strip = true

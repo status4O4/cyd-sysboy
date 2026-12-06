@@ -1,0 +1,10 @@
+[Unit]
+Description=SYSBOY Rust USB telemetry
+
+[Service]
+ExecStart=%h/.local/bin/sysboy-agent auto
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

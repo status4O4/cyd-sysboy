@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  firmware:
+    name: Firmware (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: firmware
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: '3.12'
+      - name: Install PlatformIO
+        run: python -m pip install platformio==6.2.0
+      # No build cache: the build starts from the checked-out sources and installs
+      # ArduinoJson into .pio/libdeps/cyd, where the host harness expects it.
+      - name: Build CYD firmware
+        run: python -m platformio run -e cyd
+      - name: Run firmware host tests
+        run: python -m unittest discover -s tests -p test_firmware.py -v
+
+  agent-linux:
+    name: Agent (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: agent
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: rustup toolchain install 1.95.0 --profile minimal --component rustfmt --component clippy
+      - name: Check formatting
+        run: cargo +1.95.0 fmt --all -- --check
+      - name: Run Clippy
+        run: cargo +1.95.0 clippy --locked --all-targets -- -D warnings
+      - name: Run tests
+        run: cargo +1.95.0 test --locked
+      - name: Build release binary
+        run: cargo +1.95.0 build --locked --release
+      - name: Run PTY smoke test
+        run: python3 tests/pty_smoke.py target/release/sysboy-agent
+
+  agent-windows:
+    name: Agent (Windows MSVC)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: agent
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: rustup toolchain install 1.95.0-x86_64-pc-windows-msvc --profile minimal
+      - name: Build release binary
+        run: cargo +1.95.0-x86_64-pc-windows-msvc build --locked --release
+      - name: Run tests
+        run: cargo +1.95.0-x86_64-pc-windows-msvc test --locked
