@@ -36,8 +36,14 @@ char appEvent[24] = "";
 int severity = 0;
 uint32_t lastNav = 0;
 enum Page { HOME, SYSTEM, NETWORK, PROCESSES, LOGS, POWER, SETTINGS, PAGE_COUNT };
-enum SettingRow { BRIGHTNESS_ROW, WARN_ROW, HIGH_ROW, NIGHT_ROW, REBOOT_ROW, SETTINGS_ROWS };
+enum SettingRow { BRIGHTNESS_ROW, WARN_ROW, HIGH_ROW, NIGHT_ROW, ORIENTATION_ROW, REBOOT_ROW, SETTINGS_ROWS };
 constexpr int SETTINGS_TOP = 36, SETTINGS_PITCH = 19;
+static_assert(SYSBOY_ROTATION == 1 || SYSBOY_ROTATION == 3, "SYSBOY requires landscape rotation");
+int rotation = SYSBOY_ROTATION;
+enum class HostOS { Unknown, Linux, Windows };
+HostOS hostOS = HostOS::Unknown;
+uint32_t nextHostTalk = 0;
+int lastHostLine = -1;
 char logRows[9][48] = {};
 int logColors[9] = {}, logCount = 0;
 int page = HOME, brightness = 80;
@@ -182,6 +188,14 @@ void packet() {
         snprintf(appEvent, sizeof(appEvent), "%.23s", d["app_event"] | "");
     received = true;
     lastRx = millis();
+    const char *name = d["os"] | "";
+    const HostOS reported = !strcmp(name, "linux") ? HostOS::Linux
+                          : !strcmp(name, "windows") ? HostOS::Windows : HostOS::Unknown;
+    if (reported != hostOS) {
+        hostOS = reported;
+        nextHostTalk = lastRx;
+        lastHostLine = -1;
+    }
     const char *e = d["event"] | "";
     if (!strcmp(e, "build-success"))
         startEvent(SUCCESS, lastRx);
@@ -321,7 +335,7 @@ uint16_t wordColor(const char *text) {
         {TFT_RED, "error errors fail failed failure hot heat melting fire thermal alert lost"},
         {TFT_YELLOW, "warning warnings busy pressure cooling fans disk full timeout"},
         {TFT_GREEN, "success works ready victory passed approved green online unlocked"},
-        {TFT_CYAN, "cpu gpu ram vram linux usb nvidia steam arch esp32 compiler shaders threads memory network mpris"},
+        {TFT_CYAN, "cpu gpu ram vram linux windows usb nvidia steam arch esp32 compiler shaders threads memory network mpris"},
     };
     const auto alphaNum = [](char c) {
         return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
@@ -354,7 +368,7 @@ const char *contextPhrase(State s) {
         return nullptr;
     if (appEvent[0]) {
         const char *msg = !strcmp(appEvent, "steam") ? "Steam is awake."
-                        : !strcmp(appEvent, "pacman") ? "Arch update time."
+                        : hostOS == HostOS::Linux && !strcmp(appEvent, "pacman") ? "Arch update time."
                                                       : nullptr;
         appEvent[0] = 0;
         if (msg)
@@ -465,6 +479,21 @@ const char *situationalLine(uint32_t now) {
 
 bool calm(State s) { return s == NORMAL || s == IDLE; }
 
+const char *hostLine(uint32_t now) {
+    if (hostOS == HostOS::Unknown || !online(now) || !calm(state) || talking || !due(now, nextHostTalk))
+        return nullptr;
+    constexpr const char *lines[][4] = {
+        {"Linux link is live.", "Linux and coffee?", "Linux keeps humming.", "Linux at the helm."},
+        {"Windows link is live.", "Windows and coffee?", "Windows on the wire.", "Windows at the helm."},
+    };
+    int i = random(0, 4);
+    if (i == lastHostLine)
+        i = (i + 1) % 4;
+    lastHostLine = i;
+    nextHostTalk = now + interval(120000, 240000);
+    return lines[hostOS == HostOS::Windows][i];
+}
+
 void updateIdleAnimation(uint32_t now) {
     if (!calm(state)) {
         idleClip = nullptr;
@@ -525,7 +554,7 @@ State visualState() { return idleClip == &coffeeClip && calm(state) ? COFFEE : s
 
 void renderSmoke(uint32_t now, bool faceRedrawn) {
     // These glyphs start just after the cigarette in the eight-cell calm faces.
-    constexpr int x = 184, y = STAGE_TOP, stepMs = 280, cycleSteps = 10;
+    constexpr int x = 184, y = STAGE_TOP, stepMs = mascotTiming(280), cycleSteps = 10;
     static constexpr char glyphs[] = ".:~~.";
     static int shown = -1;
     int frame = -1;
@@ -552,7 +581,7 @@ void renderSteam(uint32_t now, int cupX, bool faceRedrawn) {
     constexpr int top = 102, bottom = 117;
     static int shownFrame = -1, shownX = -1;
     const uint32_t startedAt = state == COFFEE ? stateAt : idleAt;
-    const int frame = cupX >= 0 ? ((now - startedAt) / 200) % 4 : -1;
+    const int frame = cupX >= 0 ? ((now - startedAt) / mascotTiming(200)) % 4 : -1;
     if (!faceRedrawn && frame == shownFrame && cupX == shownX)
         return;
     if (!faceRedrawn && shownFrame >= 0)
@@ -795,8 +824,6 @@ void musicTicker(uint32_t now, bool force = false) {
                 tft.fillRect(0, top, 320, height, pal[0]);
             if (playing)
                 tft.drawBitmap(8, y, note, 8, 8, tint);
-            else
-                rule(y);
         }
         if (!playing)
             return;
@@ -1089,7 +1116,7 @@ void other(uint32_t now, bool force = false) {
             view.text(i, 10, 65 + i * 30, b, pal[3]);
         }
     } else if (page == SETTINGS) {
-        constexpr const char *names[SETTINGS_ROWS] = {"BRIGHTNESS", "WARN %", "HIGH %", "NIGHT MODE", "REBOOT"};
+        constexpr const char *names[SETTINGS_ROWS] = {"BRIGHTNESS", "WARN %", "HIGH %", "NIGHT MODE", "ORIENTATION", "REBOOT"};
         const int values[] = {brightness, warnAt, highAt};
         for (int i = 0; i < SETTINGS_ROWS; ++i) {
             const int y = SETTINGS_TOP + 4 + i * SETTINGS_PITCH;
@@ -1097,6 +1124,8 @@ void other(uint32_t now, bool force = false) {
             textAt(10, y, b);
             if (i < NIGHT_ROW)
                 snprintf(b, sizeof(b), i == BRIGHTNESS_ROW ? "%d%%" : "%d", values[i]);
+            else if (i == ORIENTATION_ROW)
+                strcpy(b, rotation == 3 ? "NORMAL" : "FLIPPED");
             else
                 strcpy(b, "[ ENTER ]");
             textAt(310 - strlen(b) * 6, y, b);
@@ -1142,10 +1171,16 @@ void gestures(uint32_t now) {
     if (touch.touched()) {
         TS_Point p = touch.getPoint();
         int x = constrain(map(p.x, SYSBOY_TOUCH_XMIN, SYSBOY_TOUCH_XMAX, 0, 319), 0, 319);
+        // Keep the touch controller in the calibrated orientation. Flip the mapped coordinates
+        // together with the display so the original calibration remains valid.
+        if (rotation == 1)
+            x = 319 - x;
         if (!down) {
             down = true;
             sx = x;
             sy = constrain(map(p.y, SYSBOY_TOUCH_YMIN, SYSBOY_TOUCH_YMAX, 0, 239), 0, 239);
+            if (rotation == 1)
+                sy = 239 - sy;
             at = now;
         }
         ex = x;
@@ -1190,6 +1225,11 @@ void gestures(uint32_t now) {
             manualNight = night = true;
             light();
             break;
+        case ORIENTATION_ROW:
+            rotation = rotation == 3 ? 1 : 3;
+            prefs.putInt("rotation", rotation);
+            tft.setRotation(rotation);
+            break;
         case REBOOT_ROW:
             ESP.restart();
             return;
@@ -1224,14 +1264,17 @@ void setup() {
     Serial.setRxBufferSize(2048);
     Serial.begin(115200);
     tft.init();
-    tft.setRotation(SYSBOY_ROTATION);
     pinMode(21, OUTPUT);
     prefs.begin("sysboy", false);
+    rotation = prefs.getInt("rotation", SYSBOY_ROTATION);
+    if (rotation != 1 && rotation != 3)
+        rotation = SYSBOY_ROTATION;
+    tft.setRotation(rotation);
     brightness = constrain(prefs.getInt("bright", 80), 10, 100);
     light();
     touchSPI.begin(25, 39, 32, 33);
     touch.begin(touchSPI);
-    touch.setRotation(SYSBOY_ROTATION);
+    touch.setRotation(3);
     pal[0] = TFT_BLACK;
     pal[1] = tft.color565(51, 51, 51);
     pal[2] = tft.color565(119, 119, 119);
@@ -1308,6 +1351,8 @@ void loop() {
             clearTalk();
         announceState = s == HOT || s == OFFLINE || s == FAILED || s == SUCCESS || s == COFFEE;
     }
+    if (page != HOME && page != SETTINGS && now - lastNav > 60000 && !night)
+        change(HOME);
     if (dirty)
         redraw(now);
     else
@@ -1321,6 +1366,8 @@ void loop() {
             talk(now, state);
         else if (situation)
             talk(now, state, situation);
+        else if (const char *line = hostLine(now))
+            talk(now, state, line);
         updateIdleAnimation(now);
         if (!talking && due(now, nextTalk))
             talk(now, visualState());
@@ -1359,8 +1406,6 @@ void loop() {
         prev = key;
     }
     severity = sev;
-    if (page != HOME && page != SETTINGS && now - lastNav > 60000 && !night)
-        change(HOME);
     if (now - lastHud >= 1000) {
         for (int i = 0; i < 3; i++) {
             // Peak of the preceding samples; the current value is not part of it yet.

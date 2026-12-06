@@ -52,15 +52,15 @@ int main(int argc, char **argv) {
         const char *success = "{\"cpu\":20,\"ram\":40,\"event\":\"build-success\"}\n";
         Serial.input = success;
         tickAt(3000);
-        tickAt(4900);
+        tickAt(5760);
         assert(state == SUCCESS && std::string_view(shownFace) == "(＾◡＾)");
         Serial.input = "{\"cpu\":20,\"ram\":40,\"event\":\"resume\"}\n";
-        tickAt(5000);
-        tickAt(7000);
+        tickAt(5900);
+        tickAt(7900);
         assert(state == NORMAL);
         Serial.input = success;
-        tickAt(7100);
-        tickAt(9000);
+        tickAt(8000);
+        tickAt(10760);
         assert(state == SUCCESS && std::string_view(shownFace) == "(^_^)/");
     } else if (test == "home_disk_row") {
         Serial.input = "{\"cpu\":20,\"ram\":40,\"disk\":72,\"disk_read\":2.5,\"disk_write\":0}\n";
@@ -84,6 +84,37 @@ int main(int argc, char **argv) {
         assert(textAtPoint(8, 195, "DISK --  ") && hasColor("R", pal[2]));
         assert(textAtPoint(202, 208, "--          "));
         assert(textAtPoint(74, 195, std::string(37, '.')));
+    } else if (test == "review_auto_home") {
+        Serial.input = "{\"cpu\":20,\"ram\":40}\n";
+        tickAt(3000);
+        change(SYSTEM);
+        tickAt(3050);
+        Serial.input = "{\"cpu\":20,\"ram\":40}\n";
+        tickAt(62000);
+        tft.resetTrace();
+        Serial.input = "{\"cpu\":42,\"ram\":48}\n";
+        tickAt(64001);
+        assert(page == HOME && !dirty && tft.fullClears == 1);
+        assert(std::find(tft.textWrites.begin(), tft.textWrites.end(),
+                         std::make_tuple(8, 231, std::string("< 01/07 HOME"))) != tft.textWrites.end());
+    } else if (test == "host_os_dialogue") {
+        Serial.input = "{\"cpu\":20,\"ram\":40,\"os\":\"windows\"}\n";
+        tickAt(3000);
+        tickAt(5000);
+        assert(tft.dialogue.find("Windows") != std::string::npos);
+        tft.dialogue.clear();
+        Serial.input = "{\"cpu\":20,\"ram\":40,\"os\":\"windows\"}\n";
+        tickAt(10000);
+        assert(tft.dialogue.find("Windows") == std::string::npos);
+        Serial.input = "{\"cpu\":20,\"ram\":40,\"os\":\"windows\"}\n";
+        tickAt(252000);
+        assert(tft.dialogue.find("Windows") != std::string::npos);
+        tickAt(259500);
+        tft.dialogue.clear();
+        Serial.input = "{\"cpu\":20,\"ram\":40,\"os\":\"linux\"}\n";
+        tickAt(259510);
+        tickAt(261520);
+        assert(tft.dialogue.find("Linux") != std::string::npos);
     } else if (test == "static_logs_power") {
         constexpr const char *packet = "{\"cpu\":20,\"ram\":40,\"cpu_w\":17.25}\n";
         Serial.input = packet;
@@ -206,20 +237,20 @@ int main(int argc, char **argv) {
         tickAt(3000);
         assert(state == SUCCESS && std::string_view(shownFace) == "(・_・!)");
         tft.resetTrace();
-        tickAt(3130);
+        tickAt(3195);
         assert(std::string_view(shownFace) == "(＾◡＾)");
         assert(std::any_of(tft.glyphWrites.begin(), tft.glyphWrites.end(), [](const auto &g) {
             return std::get<2>(g) == '*';
         }));
         tft.resetTrace();
-        tickAt(3330);
+        tickAt(3495);
         assert(std::string_view(shownFace) == "(＾◡＾)");
         assert(std::any_of(tft.glyphWrites.begin(), tft.glyphWrites.end(), [](const auto &g) {
             return std::get<2>(g) == '+';
         }));
         assert(!tft.fullClears);
         tft.resetTrace();
-        tickAt(3340);
+        tickAt(3505);
         assert(tft.glyphWrites.empty() && tft.rectangles.empty());
     } else if (test == "header_time") {
         Serial.input = "{\"cpu\":3,\"ram\":40,\"clock\":\"12:34\"}\n";
@@ -249,7 +280,7 @@ int main(int argc, char **argv) {
             return x >= 165 && x < 189 && y >= 102 && y < 117 && cp == '~';
         }));
         tft.resetTrace();
-        tickAt(3200); // Steam moves while the first coffee pose stays unchanged.
+        tickAt(3300); // Steam moves while the first coffee pose stays unchanged.
         assert(!tft.glyphWrites.empty());
         assert(tft.rectangles.size() == 1);
         assert(tft.rectangles[0] == std::make_tuple(165, 102, 24, 15, pal[0]));
@@ -277,18 +308,18 @@ int main(int argc, char **argv) {
         tft.resetTrace();
         tickAt(3270);
         assert(std::string_view(shownFace) == "(・_・!)");
-        tickAt(3300);
+        tickAt(3440);
         assert(std::string_view(shownFace) == "(>_<)");
         assert(!tft.fullClears);
-        tickAt(3640);
+        tickAt(3950);
         assert(std::string_view(shownFace) == "(＾◡＾)");
-        tickAt(4300);
+        tickAt(4920);
         assert(state == TOUCH && std::string_view(shownFace) == "(^_^)/");
         for (const auto &[x, y, w, h, color] : tft.rectangles)
             assert(x + w <= 210 && y >= 46 && y + h <= 187);
-        tickAt(5099);
+        tickAt(6139);
         assert(state == TOUCH && std::string_view(shownFace) == "(￣_￣)");
-        tickAt(5100);
+        tickAt(6140);
         assert(state == NORMAL); // An idle glance may begin as soon as the touch clip ends.
     } else if (test == "mascot_smoke") {
         Serial.input = "{\"cpu\":20,\"ram\":40}\n";
@@ -298,13 +329,13 @@ int main(int argc, char **argv) {
         assert(std::string_view(shownFace) == "(<_<)y━･");
         assert(tft.glyphWrites.back() == std::make_tuple(192, 104, uint16_t('.')));
         tft.resetTrace();
-        tickAt(5280);
+        tickAt(5420);
         assert(tft.glyphWrites.size() == 1);
         assert(tft.glyphWrites.back() == std::make_tuple(193, 101, uint16_t(':')));
         assert(tft.rectangles.size() == 1);
         assert(tft.rectangles[0] == std::make_tuple(184, 87, 24, 26, pal[0]));
         assert(!tft.fullClears);
-        tickAt(5600);
+        tickAt(5900);
         assert(std::string_view(shownFace) == "(>_>)y━･");
         tft.resetTrace();
     } else if (test == "mascot_dialogue") {
@@ -333,36 +364,37 @@ int main(int argc, char **argv) {
         Serial.input = "{\"cpu\":20,\"ram\":40,\"event\":\"coffee\"}\n";
         const char *faces[] = {"(・_・) 旦", "(￣_￣)っ旦", "(・o・)っ旦", "(－_－)っ旦",
                                "(－.－) 旦", "(＾◡＾)っ旦", "(^_^) 旦", "(＾◡＾) 旦"};
-        const uint32_t times[] = {3000, 3320, 3580, 3820, 4240, 4540, 4840, 5160};
+        const uint32_t times[] = {3000, 3480, 3870, 4230, 4860, 5310, 5760, 6240};
         for (size_t i = 0; i < sizeof(times) / sizeof(times[0]); ++i) {
             tickAt(times[i]);
             assert(state == COFFEE && std::string_view(shownFace) == faces[i]);
         }
         Serial.input = "{\"cpu\":20,\"ram\":40,\"temp\":91,\"event\":\"touch\"}\n";
-        tickAt(5600);
+        tickAt(6500);
         assert(state == HOT && std::string_view(shownFace) == "(;>_<!)");
-        tickAt(5780);
+        tickAt(6770);
         assert(std::string_view(shownFace) == "(;￣Д￣)");
-        tap(1500, 5790);
+        tap(1500, 6780);
         assert(state == HOT && std::string_view(shownFace) == "(;￣Д￣)");
     } else if (test == "mascot_sleep") {
         Serial.input = "{\"cpu\":20,\"ram\":40,\"idle_sec\":300}\n";
         tickAt(3000);
         tickAt(5000);
         assert(state == SLEEP && std::string_view(shownFace) == "(￣.￣)");
-        tickAt(5300);
+        tickAt(5450);
         assert(std::string_view(shownFace) == "(－.－)");
-        tickAt(5600);
+        tickAt(5900);
         assert(std::string_view(shownFace) == "(－.－) z");
-        tickAt(6700);
+        tickAt(7550);
         assert(std::string_view(shownFace) == "(－.－) zZ");
-        tickAt(7800);
+        Serial.input = "{\"cpu\":20,\"ram\":40,\"idle_sec\":300}\n";
+        tickAt(9200);
         assert(std::string_view(shownFace) == "(－.－) zZZ");
         Serial.input = "{\"cpu\":20,\"ram\":40}\n";
-        tickAt(8000);
-        tickAt(10000);
+        tickAt(9300);
+        tickAt(11300);
         assert(state == NORMAL && std::string_view(shownFace) == "(－_・)");
-        tickAt(11000);
+        tickAt(12500);
         assert(std::string_view(shownFace) == "(￣_￣)y━･");
     } else if (test == "music_home") {
         const char *songPacket = "{\"cpu\":0,\"ram\":0,\"track\":\"Alpha - A song\"}\n";
@@ -399,7 +431,7 @@ int main(int argc, char **argv) {
         assert(tickerText().empty());
         assert(std::find(tft.rectangles.begin(), tft.rectangles.end(), std::make_tuple(0, 22, 320, 12, pal[0])) !=
                tft.rectangles.end());
-        assert(std::find(tft.textWrites.begin(), tft.textWrites.end(), std::make_tuple(10, 25, std::string(50, '-'))) !=
+        assert(std::find(tft.textWrites.begin(), tft.textWrites.end(), std::make_tuple(10, 25, std::string(50, '-'))) ==
                tft.textWrites.end());
     } else if (test == "wrap_pages") {
         tickAt(3000);
@@ -527,7 +559,7 @@ int main(int argc, char **argv) {
         tickAt(3000);
         change(SETTINGS);
         tickAt(3010);
-        assert(tft.settingsLabels == "> BRIGHTNESS\n> WARN %\n> HIGH %\n> NIGHT MODE\n> REBOOT\n");
+        assert(tft.settingsLabels == "> BRIGHTNESS\n> WARN %\n> HIGH %\n> NIGHT MODE\n> ORIENTATION\n> REBOOT\n");
         tap(1104, 3020); // Warning threshold.
         assert(warnAt == 65 && highAt == 85);
         tap(1390, 3040); // High threshold.
@@ -537,9 +569,16 @@ int main(int argc, char **argv) {
         assert(night && manualNight && !ESP.restarted);
         tap(1676, 3080); // Wake up first.
         assert(!night);
-        tap(1962, 3100); // Restart.
+        tap(1962, 3100); // Flip the display, then use mirrored touch coordinates.
+        assert(tft.rotation == 1);
+        assert((prefs.writes.back() == std::make_pair(std::string("rotation"), 1)));
+        setup();
+        assert(tft.rotation == 1);
+        tap(4000 - 1962, 3120); // Restore the original landscape orientation.
+        assert(tft.rotation == 3);
+        tap(2248, 3140); // Restart.
         assert(ESP.restarted);
-        assert(prefs.writes.size() == 2); // Night, wake and reboot do not write to flash.
+        assert(prefs.writes.size() == 4); // Night, wake and reboot do not write to flash.
         prefs.putInt("warn", 95);
         prefs.putInt("high", 100);
         setup();

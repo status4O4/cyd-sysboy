@@ -35,6 +35,7 @@ def main():
             try:
                 first = json.loads(read_until(b'\n', 30).splitlines()[0])
                 assert 'cpu' in first and 'ram' in first and first['disk'] is not None
+                assert first.get('os') == 'windows', first
                 command = sp.run(['wine', binary, 'ctl', 'brightness', '71'], env=env,
                                  capture_output=True, text=True, timeout=12)
                 assert command.returncode == 0, command.stderr

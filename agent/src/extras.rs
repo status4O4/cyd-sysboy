@@ -106,11 +106,15 @@ fn parse_gpu(text: &str) -> Gpu {
 #[cfg(target_os = "linux")]
 pub fn media_loop(mut publish: impl FnMut(String)) {
     loop {
-        let title = short_output(
-            "playerctl",
-            &["metadata", "--format", "{{artist}} - {{title}}"],
-        )
-        .unwrap_or_default();
+        let title = short_output("playerctl", &["status"])
+            .filter(|status| status.trim() == "Playing")
+            .and_then(|_| {
+                short_output(
+                    "playerctl",
+                    &["metadata", "--format", "{{artist}} - {{title}}"],
+                )
+            })
+            .unwrap_or_default();
         publish(title.trim().chars().take(128).collect());
         std::thread::sleep(Duration::from_secs(3));
     }
@@ -118,7 +122,10 @@ pub fn media_loop(mut publish: impl FnMut(String)) {
 
 #[cfg(windows)]
 pub fn media_loop(mut publish: impl FnMut(String)) {
-    use windows::Media::Control::GlobalSystemMediaTransportControlsSessionManager as Manager;
+    use windows::Media::Control::{
+        GlobalSystemMediaTransportControlsSessionManager as Manager,
+        GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status,
+    };
     use windows::Win32::System::WinRT::{RO_INIT_MULTITHREADED, RoInitialize};
     // This dedicated worker keeps a WinRT apartment for its lifetime.
     if unsafe { RoInitialize(RO_INIT_MULTITHREADED) }.is_err() {
@@ -133,6 +140,9 @@ pub fn media_loop(mut publish: impl FnMut(String)) {
             .as_ref()
             .and_then(|m| {
                 let session = m.GetCurrentSession().ok()?;
+                if session.GetPlaybackInfo().ok()?.PlaybackStatus().ok()? != Status::Playing {
+                    return None;
+                }
                 let data = session.TryGetMediaPropertiesAsync().ok()?.join().ok()?;
                 let title = data.Title().ok()?.to_string_lossy();
                 let artist = data.Artist().ok()?.to_string_lossy();

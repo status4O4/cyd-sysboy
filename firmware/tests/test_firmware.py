@@ -70,6 +70,12 @@ class FirmwareTest(unittest.TestCase):
     def test_returning_to_the_same_status_alternates_the_pose(self):
         self.check_case('status_pose_variants')
 
+    def test_auto_home_clears_the_previous_page_before_painting(self):
+        self.check_case('review_auto_home')
+
+    def test_os_dialogue_uses_current_host_and_recurs(self):
+        self.check_case('host_os_dialogue')
+
     def test_logs_and_power_skip_unchanged_rows(self):
         self.check_case('static_logs_power')
 

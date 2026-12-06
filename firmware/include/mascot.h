@@ -14,12 +14,15 @@ struct FacePose {
         : text(text), dx(dx), dy(dy), mark(mark) {}
 };
 
+// Stretch poses without delaying the loop or the start of any reaction.
+constexpr uint32_t mascotTiming(uint32_t ms) { return (ms * 3 + 1) / 2; }
+
 struct FaceFrame {
     FacePose pose;
     uint16_t ms;
 
     constexpr FaceFrame(const char *text, uint16_t ms, char mark = 0, int8_t dx = 0, int8_t dy = 0)
-        : pose(text, mark, dx, dy), ms(ms) {}
+        : pose(text, mark, dx, dy), ms(mascotTiming(ms)) {}
 };
 
 struct FaceClip {

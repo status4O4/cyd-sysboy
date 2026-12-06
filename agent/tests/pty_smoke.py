@@ -55,7 +55,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix='sysboy-rust-') as tmp:
         runtime = Path(tmp)
         playerctl = runtime / 'playerctl'
-        playerctl.write_text(f"#!/bin/sh\nprintf '%s\\n' '{TITLE}'\n", encoding='utf-8')
+        playerctl.write_text(f"#!/bin/sh\nif [ \"$1\" = status ]; then "+
+                             f"if [ -f '{runtime / 'paused'}' ]; then echo Paused; else echo Playing; fi; exit; fi\nprintf '%s\\n' '{TITLE}'\n", encoding='utf-8')
         playerctl.chmod(0o700)
         # A launcher can exit successfully while a descendant still holds its stdout.
         # Hold the first result until UART traffic has been observed, then let it complete.
@@ -124,6 +125,22 @@ os._exit(0)
                 assert [f.get('event') for f in frames].count('coffee') == 1, frames
                 assert any(f.get('track') == TITLE for f in frames), frames
                 assert all(isinstance(f['cpu'], (int, float)) and 0 <= f['ram'] <= 100 for f in frames)
+                assert all(f.get('os') == 'linux' for f in frames)
+                (runtime / 'paused').touch()
+                deadline = time.monotonic() + 6
+                while time.monotonic() < deadline:
+                    if select.select([master], [], [], 0.25)[0]:
+                        buffer.extend(os.read(master, 8192))
+                        while b'\n' in buffer:
+                            line, _, rest = buffer.partition(b'\n')
+                            buffer = rest
+                            if json.loads(line).get('track') == '':
+                                break
+                        else:
+                            continue
+                        break
+                else:
+                    raise AssertionError('paused playback still sends a track')
                 print(f'PASS: {len(frames)} PTY frames; GPU isolation/recovery, Unicode metadata, '
                       'both local commands delivered once, control path guards and stale-socket recovery')
             finally:

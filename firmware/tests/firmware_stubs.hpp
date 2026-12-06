@@ -80,7 +80,8 @@ struct TFT_eSPI {
     int contentFills = 0, printCalls = 0, x = 0, y = 0;
     uint16_t foreground = 0;
     void init() {}
-    void setRotation(int) {}
+    int rotation = 0;
+    void setRotation(int value) { rotation = value; }
     void setTextFont(int) {}
     void setTextSize(int) {}
     void setTextColor(uint16_t color, uint16_t) { foreground = color; }

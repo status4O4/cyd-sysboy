@@ -201,6 +201,7 @@ impl Collector {
         #[cfg(windows)]
         let (cpu_w, cpu_fan) = (None::<f64>, None::<u64>);
         json!({
+            "os": std::env::consts::OS,
             "cpu": self.system.global_cpu_usage().clamp(0.0, 100.0),
             "ram": percent(self.system.used_memory(), total).unwrap_or(0.0),
             "gpu": gpu.util, "temp": temperature, "cpu_temp": ct, "gpu_temp": gpu.temp,
